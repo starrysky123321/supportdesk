@@ -85,3 +85,42 @@ Agentic 路径在证据不足时回到 rewrite，继续在原权限范围内检�
 - `/ingestion/text` 与 `/ingestion/pdf` 都通过同一任务/worker 状态机处理。
 - 普通 RAG 在 pgvector 原有分区字段中写入权限指纹；指纹包含当前用户、文档范围、知识空间、filter、模型、prompt 与 pipeline version。多文档 Agentic 路径当前不缓存。
 - ARQ 自动失败最多执行 `INGESTION_MAX_RETRIES + 1` 次；人工 retry 使用新的 Redis job ID，避免被 ARQ 的已完成 job 去重键吞掉，同时两路索引仍按确定性 Chunk ID upsert。
+
+
+## 异步索引与数据一致性时序（文档 & 历史经验）
+
+文档索引（`knowledge.index.requested.v1`）与已验证工单经验索引（`knowledge.experience.index.v1`）共用 Transactional Outbox + 独立 Kafka Topic/DLT 架构，并在 PostgreSQL 中隔离为 `knowledge_backend`（业务真相）与 `knowledge_search`（检索索引）两个 Schema：
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as 工程师 / 前端
+  participant J as Java Ticket/Knowledge Service
+  participant DB as PG16 knowledge_backend
+  participant K as Kafka 4.2.2 (+DLT)
+  participant W as Java Index/Experience Worker
+  participant P as FastAPI rag-index (Qwen3-0.6B)
+  participant V as PG16 knowledge_search (pgvector)
+
+  U->>J: 提交文档版本 / 确认工单解决 EFFECTIVE(solutionRevision)
+  J->>DB: 同事务更新业务表 + 写入 outbox (UPSERT/DELETE, business_version)
+  J-->>U: 立即返回响应（主路径不阻塞 Embedding 推理）
+  J->>K: 发布事件至独立 Topic（失败则定时扫描 Outbox 退避补偿）
+  W->>K: 消费事件（固定消费组，异常隔离至 *.DLT）
+  W->>P: HTTP POST /internal/index 或 /internal/experience/upsert|delete
+  P->>V: pg_advisory_xact_lock + 校检 existing.business_version < EXCLUDED
+  alt 文档下架或经验撤销/重开 DELETE(bv)
+    P->>V: 写入/保留 Tombstone (active=false, embedding=NULL) 拦截迟到旧事件
+  else 有效写入 UPSERT(bv)
+    P->>P: 计算 Qwen3-Embedding-0.6B (1024维) 向量（零敏感明文入经验向量库）
+    P->>V: 幂等写入 dense_chunks / lexical_chunks / experience_vectors
+  end
+```
+
+## 关键工程决策、已知失效模式与实测边界
+
+1. **PostgreSQL `'simple'` 分词对中文的盲区**：实测显示 `PostgresKeywordIndex`（`to_tsvector('simple', payload->>'text')` + `ts_rank_cd`）在英文报错查询上 `Hit@5 = 6/6 (100%)`，但在无空格连续中文查询上为 `0/6 (0%)`；当前由同库 `pgvector` + `Qwen3-Embedding-0.6B` 稠密向量召回兜底（`6/6 = 100%`，`p50 = 2.215ms`），离线评测场景的 `SQLiteBM25Index` 则使用双语 2-gram 分词（`6/6 = 100%`）。
+2. **线上默认关闭重排器 (`RERANKER_ENABLED=false`)**：为控制在线工单查询与诊断延迟，实时 `knowledge_index` 默认关闭 `bge-reranker-v2-m3` 交叉编码重排（单次省去 ~250ms 推理耗时），高混淆多义技术文档的精排增益仅在开启重排或离线评测中生效。
+3. **跨实例缓存失效与高并发读防护**：`MultiLevelCacheService` 采用 Caffeine L1 + Redis Lua 原子 Epoch CAS（`READ_WITH_EPOCH_SCRIPT` / `CAS_WRITE_SCRIPT` / `EVICT_WITH_EPOCH_SCRIPT`）+ 256 分片 `localGenerations` + 孤立 in-flight 清理，消除权限撤销窗口期内的跨节点旧值回填（SingleFlight 150 并发降至 3 次 DB 加载，P95 `26.861ms -> 2.575ms`，暖 L1 吞吐 354k RPS）。
+4. **工单后台写交错与列级更新防护**：`TicketService` 移除 `@FieldStrategy.ALWAYS` 并将状态流转、采纳与 `refreshRag`/`markDegraded` 改为显式状态与乐观锁版本守卫的列级 `LambdaUpdateWrapper`，防止并发状态保存将刚回写的 `READY` 建议覆盖回 `PENDING`。
+5. **TechQA 生成端到端实测边界**：在修复 `_extractive_answer` 文本方括号截断误伤引用校验（`eval` 误拒率 `52.9% -> 12.9%`）后，真实本地模型 `qwen3:1.7b` 全链路（120 分层样本）可将 `C_decision_gate_retry` 的 `false_pass` 降至 `57.5%`（对比 `A 72.5%` / `B 75.0%`），但 1.7B 模型仍偶发模板占位符回声或跨近义技术文档过度推断，强拒答严格性仍需更大参数验证器进一步提升。

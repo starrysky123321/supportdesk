@@ -17,6 +17,31 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
 class ResilientExternalRagGatewayTest {
+    @Test void rejectedResponseCannotBecomeAdoptable() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var sent = new java.util.concurrent.atomic.AtomicReference<String>();
+        server.createContext("/internal/ask", exchange -> {
+            sent.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = """
+                    {"status":"rejected","answer":"insufficient evidence","citations":[]}
+                    """.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type","application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            try (var out = exchange.getResponseBody()) { out.write(response); }
+        });
+        server.start();
+        try {
+            var breaker = new RagCircuitBreaker(5, Duration.ofSeconds(30), 1, Clock.systemUTC());
+            var target = gateway(breaker, "http://127.0.0.1:"+server.getAddress().getPort());
+            var result = target.suggestScoped("ws","DB","timeout","tr","PG","16");
+            var payload = new com.fasterxml.jackson.databind.ObjectMapper().readTree(sent.get());
+            assertEquals("PG",payload.path("productName").asText());
+            assertEquals("16",payload.path("productVersion").asText());
+            assertEquals(RagSuggestionResult.Status.NO_EVIDENCE,result.status());
+            assertNull(result.answer());
+        } finally { server.stop(0); }
+    }
+
     @Test void retriesTransientFailureThenSucceeds() throws Exception {
         exercise(2, RagSuggestionResult.Status.READY, 3);
     }

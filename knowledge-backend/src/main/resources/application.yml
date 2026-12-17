@@ -82,6 +82,13 @@ knowledge:
     base-url: ${KNOWLEDGE_RAG_BASE_URL:}
     token: ${KNOWLEDGE_RAG_TOKEN:}
     ask-path: ${KNOWLEDGE_RAG_ASK_PATH:/internal/ask}
+    experience-index-enabled: ${KNOWLEDGE_EXPERIENCE_INDEX_ENABLED:true}
+    experience-search-top-k: ${KNOWLEDGE_EXPERIENCE_SEARCH_TOP_K:50}
+    experience-search-path: ${KNOWLEDGE_EXPERIENCE_SEARCH_PATH:/internal/experience/search}
+    experience-index-path: ${KNOWLEDGE_EXPERIENCE_INDEX_PATH:/internal/experience/index}
+  diagnosis:
+    slot-aware-clarify: ${KNOWLEDGE_SLOT_AWARE_CLARIFY:true}
+    allow-cannot-supplement: ${KNOWLEDGE_ALLOW_CANNOT_SUPPLEMENT:true}
   worker-concurrency: ${KNOWLEDGE_WORKER_CONCURRENCY:4}
   max-attempts: ${KNOWLEDGE_MAX_ATTEMPTS:1}
   kafka-enabled: ${KNOWLEDGE_KAFKA_ENABLED:false}

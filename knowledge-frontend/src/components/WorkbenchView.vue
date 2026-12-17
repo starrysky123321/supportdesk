@@ -3,6 +3,7 @@ import { computed, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import {
   ArrowDown,
+  Tickets,
   Document,
   FolderOpened,
   Key,
@@ -18,6 +19,7 @@ import {
 import { workspacePath } from '../api.js';
 import { useDocuments } from '../composables/useDocuments.js';
 import DiagnosisView from './DiagnosisView.vue';
+import TicketDesk from './TicketDesk.vue';
 import DocumentsView from './DocumentsView.vue';
 import MembersView from './MembersView.vue';
 import AdminView from './AdminView.vue';
@@ -30,7 +32,7 @@ const props = defineProps({
 const emit = defineEmits(['sign-out']);
 
 const ROLES = { ADMIN: '管理员', EDITOR: '可编辑', READER: '只读' };
-const TITLES = { diagnosis: '故障诊断', documents: '文档与版本', members: '工作区成员', admin: '账号与密钥' };
+const TITLES = { tickets: '支持任务', diagnosis: '故障诊断', documents: '文档与版本', members: '工作区成员', admin: '账号与密钥' };
 const LAST_WORKSPACE_KEY = 'supportdesk.workspace';
 
 function initialWorkspace(list) {
@@ -182,6 +184,11 @@ function handleAccountCommand(command) {
           <span>故障诊断</span>
         </button>
 
+        <button type="button" class="sd-nav-btn" :class="{ 'is-active': page === 'tickets' }"
+                @click="page = 'tickets'; navOpen = false">
+          <el-icon><Tickets /></el-icon><span>支持任务</span>
+        </button>
+
         <button
           type="button"
           class="sd-nav-btn"
@@ -303,6 +310,8 @@ function handleAccountCommand(command) {
           :documents="documents"
         />
 
+        <TicketDesk v-else-if="page === 'tickets'" :key="workspace.workspaceId"
+          :api="api" :workspace="workspace.workspaceId" />
         <DocumentsView
           v-else-if="page === 'documents'"
           :api="api"

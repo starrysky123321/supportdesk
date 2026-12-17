@@ -1,19 +1,37 @@
 package com.enterprisesupport.knowledge.domain.ticket.model;
 
 import com.baomidou.mybatisplus.annotation.*;
-import com.enterprisesupport.knowledge.domain.ticket.model.RagSuggestionStatus;
-import com.enterprisesupport.knowledge.domain.ticket.model.TicketPriority;
-import com.enterprisesupport.knowledge.domain.ticket.model.TicketStatus;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
 @TableName(value = "support_tickets", schema = "knowledge_backend")
 public class SupportTicketEntity {
+    private int solutionRevision;
+    public int getSolutionRevision() { return solutionRevision; }
+    public void setSolutionRevision(int value) { this.solutionRevision = value; }
     @TableId(type = IdType.AUTO)
     private Long id;
     private String ticketNo;
     private String workspaceId;
     private String title;
+    private String product;
+    public String getProduct() { return product; }
+    public void setProduct(String value) { this.product = value; }
+    private String productVersion;
+    public String getProductVersion() { return productVersion; }
+    public void setProductVersion(String value) { this.productVersion = value; }
+    private int clarificationRounds;
+    public int getClarificationRounds() { return clarificationRounds; }
+    public void setClarificationRounds(int value) { this.clarificationRounds = value; }
+    private String feedback;
+    public String getFeedback() { return feedback; }
+    public void setFeedback(String value) { this.feedback = value; }
+    private String solution;
+    public String getSolution() { return solution; }
+    public void setSolution(String value) { this.solution = value; }
+    private String rootCause;
+    public String getRootCause() { return rootCause; }
+    public void setRootCause(String value) { this.rootCause = value; }
     private String description;
     private TicketPriority priority;
     private TicketStatus status;
@@ -22,6 +40,9 @@ public class SupportTicketEntity {
     private RagSuggestionStatus ragStatus;
     private String ragSuggestion;
     private String ragCitationsJson;
+    private String ragFailureReason;
+    private boolean manualEscalated;
+    private String escalationReason;
     private OffsetDateTime slaDueAt;
     private Boolean slaBreached;
     @Version
@@ -54,6 +75,12 @@ public class SupportTicketEntity {
     public void setRagSuggestion(String value) { this.ragSuggestion = value; }
     public String getRagCitationsJson() { return ragCitationsJson; }
     public void setRagCitationsJson(String value) { this.ragCitationsJson = value; }
+    public String getRagFailureReason() { return ragFailureReason; }
+    public void setRagFailureReason(String value) { this.ragFailureReason = value; }
+    public boolean isManualEscalated() { return manualEscalated; }
+    public void setManualEscalated(boolean value) { this.manualEscalated = value; }
+    public String getEscalationReason() { return escalationReason; }
+    public void setEscalationReason(String value) { this.escalationReason = value; }
     public OffsetDateTime getSlaDueAt() { return slaDueAt; }
     public void setSlaDueAt(OffsetDateTime value) { this.slaDueAt = value; }
     public Boolean getSlaBreached() { return slaBreached; }

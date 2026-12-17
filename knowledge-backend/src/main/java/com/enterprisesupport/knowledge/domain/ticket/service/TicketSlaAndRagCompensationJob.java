@@ -4,6 +4,7 @@ import com.enterprisesupport.knowledge.domain.ticket.model.RagSuggestionStatus;
 
 import com.enterprisesupport.knowledge.domain.ticket.model.TicketStatus;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.enterprisesupport.knowledge.domain.ticket.model.SupportTicketEntity;
 import com.enterprisesupport.knowledge.domain.ticket.port.SupportTicketMapper;
 import com.enterprisesupport.knowledge.infrastructure.cache.MultiLevelCacheService;
@@ -25,7 +26,18 @@ public class TicketSlaAndRagCompensationJob {
     public void scanSlaBreaches() {
         withLock("lock:scheduler:sla-scan", () -> {
         var query=new LambdaQueryWrapper<SupportTicketEntity>().eq(SupportTicketEntity::getSlaBreached,false).lt(SupportTicketEntity::getSlaDueAt,OffsetDateTime.now(ZoneOffset.UTC)).notIn(SupportTicketEntity::getStatus,TicketStatus.RESOLVED,TicketStatus.CLOSED).last("LIMIT 200");
-        for (var t:tickets.selectList(query)) { t.setSlaBreached(true); if (tickets.updateById(t)>0) { cache.evict("ticket",t.getId().toString()); meters.counter("support_tickets_sla_breached_total").increment(); LOG.warn("SLA breached for ticket {}",t.getTicketNo()); } }
+        for (var t : tickets.selectList(query)) {
+            var update = new LambdaUpdateWrapper<SupportTicketEntity>()
+                    .eq(SupportTicketEntity::getId, t.getId())
+                    .eq(SupportTicketEntity::getSlaBreached, false)
+                    .set(SupportTicketEntity::getSlaBreached, true)
+                    .set(SupportTicketEntity::getUpdatedAt, OffsetDateTime.now(ZoneOffset.UTC));
+            if (tickets.update(null, update) > 0) {
+                cache.evict("ticket", t.getId().toString());
+                meters.counter("support_tickets_sla_breached_total").increment();
+                LOG.warn("SLA breached for ticket {}", t.getTicketNo());
+            }
+        }
         });
     }
     @Scheduled(fixedDelayString="${knowledge.scheduler.rag-delay-ms:60000}")

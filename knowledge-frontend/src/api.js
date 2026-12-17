@@ -35,9 +35,10 @@ function errorMessage(status, endpoint, payload, retryAfter) {
 export function createApi(token = '', onExpired) {
   const bearer = token && token !== COOKIE_SESSION ? token : '';
 
-  async function request(endpoint, { method = 'GET', data, signal } = {}) {
+  async function request(endpoint, { method = 'GET', data, signal, idempotencyKey } = {}) {
     const form = data instanceof FormData;
     const headers = { Accept: 'application/json' };
+    if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
     if (bearer) headers.Authorization = `Bearer ${bearer}`;
     if (data !== undefined && !form) headers['Content-Type'] = 'application/json';
 
@@ -59,6 +60,15 @@ export function createApi(token = '', onExpired) {
     const payload = type.includes('json') ? await response.json() : null;
     if (!response.ok) {
       if (response.status === 401 && token) onExpired?.(token);
+      if (endpoint.startsWith('/v2/tickets') && endpoint.includes('/cases/') && response.status === 409) {
+        throw new ApiError(409, '已提交过相同反馈或该历史经验已失效，请刷新后重试。');
+      }
+      if (endpoint.startsWith('/v2/tickets') && response.status === 409) {
+        throw new ApiError(409, '任务已更新或操作重复，请刷新后重试。');
+      }
+      if (endpoint.startsWith('/v2/tickets') && response.status === 400) {
+        throw new ApiError(400, '请检查任务状态、产品、版本和解决摘要。');
+      }
       throw new ApiError(response.status, errorMessage(
         response.status, endpoint, payload, response.headers.get('retry-after'),
       ));

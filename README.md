@@ -12,10 +12,13 @@
 
 ```mermaid
 flowchart LR
-  C["Vue 3 前端 / Client"] --> N["Nginx"]
-  N --> J["Java Spring Boot 3 平台<br/>JWT/RBAC · AOP 审计/幂等 · 工单状态机<br/>Caffeine+Redis 多级缓存 · Outbox/Kafka"]
-  J -->|"RagGateway 三态熔断 + 退避重试 + 降级补偿"| P["独立外接 RAG 检索服务<br/>enterprise-rag-service"]
-  J -->|"Outbox → Kafka → Java Worker → HTTP"| P
+  C["Vue 3 前端工作台<br/>TicketDesk · DiagnosisView · DocumentsView"] --> N["Nginx 反向代理 / 限流"]
+  N --> J["Java Spring Boot 3 主平台 (Flyway V1–V15)<br/>JWT/RBAC · 工单决策状态机 · Caffeine+Redis Epoch CAS<br/>Resilient RagGateway & ExperienceSearchGateway"]
+  J -->|"Transactional Outbox → Kafka 4.2.2<br/>knowledge.index.requested.v1 / knowledge.experience.index.v1 (+DLT)"| W["Java Index / Experience Worker"]
+  J -->|"HTTP/1.1 同步诊断 / 语义经验检索 (三态熔断 + Dice 降级)"| P["独立 FastAPI RAG 服务 (enterprise-rag-service)<br/>pgvector HNSW (Qwen3-0.6B) · ts_rank_cd · LangGraph RRF 门控/改写/冲突检测"]
+  W -->|"HTTP Upsert / Delete / Purge (单调版本 + 墓碑锁)"| P
+  J --> DB[("PG16 主库<br/>knowledge_backend")]
+  P --> VDB[("PG16 向量与全文库<br/>knowledge_search")]
 ```
 
 ## 核心特性
@@ -33,6 +36,9 @@ flowchart LR
 | **缓存与检索延迟** | 开启目录版本号缓存对比 | 搜索 P95 **37.19 ms → 19.18 ms** |
 | **混合检索 & 拒答** | 281 题检索 + 357 题拒答 + 48 题验证集 | Hybrid Recall@5 **89.0%**（+9.25 pp）；正确拒答 **20.3% → 100%**，验证集误拒 **0%** |
 | **高可用演练** | Patroni PG · 3 节点 Kafka · Redis Sentinel | PG 切主 **30.3s** 恢复、Kafka 停 1 Broker **13.5s**、Redis 切主搜索全程成功 |
+| **经验向量与决策流** | 125 工单池 + 14 合成多轮消融 | `>100` 历史经验 Hit@3 **100% (10/10 vs 原窗口 5/10)**；全启用可答解决率 **100% (8/8 vs 基线 3/8)** |
+| **端到端生成 (`qwen3:1.7b`)** | IBM TechQA 120 分层抽样（80 可答 / 40 无解） | +Decision Gate/Retry 使误放过 `72.5% / 75.0% → 57.5%`，通过回答 Token F1 `0.157 → 0.179` |
+| **跨实例缓存与 UI 验收** | Redis Epoch CAS + 真实 Chromium 全栈链路 | SingleFlight 击穿 **150→3** 次加载（P95 `26.9→2.58ms`）；Playwright 9/9 核心交互通过 |
 
 ## 快速启动
 
@@ -81,5 +87,6 @@ mvn -f knowledge-backend/pom.xml test
 ```
 
 - 独立 RAG 检索与评测服务：[enterprise-rag-service](https://github.com/starrysky123321/enterprise-rag-service)
-- 详细文档：[系统架构说明](docs/architecture.md) · [评测与复现](docs/evaluation.md) · [故障排查](docs/troubleshooting.md) · [安全策略](SECURITY.md)
+- 详细文档：[系统架构说明](docs/architecture.md) · [工单诊断与决策流](docs/diagnosis.md) · [诊断演示](docs/support-demo.md) · [评测与复现](docs/evaluation.md) · [故障排查](docs/troubleshooting.md) · [安全策略](SECURITY.md)
+- 脱敏演示约定：所有对外演示工单、经验摘要与评测脚本禁止包含真实主机名、内网 IP、账号口令或业务令牌，仅使用占位服务名（如 `Nebula Gateway 3.2` / `e2e-ops`）。
 - 开源协议：[MIT License](LICENSE)（上游与第三方声明见 [NOTICE](NOTICE)）
