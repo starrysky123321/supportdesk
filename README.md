@@ -7,7 +7,7 @@
 可自托管的 AI 工单工作台 · 融合多轮故障诊断、历史经验复用与高可靠异步索引
 
 <p align="center">
-  <a href="https://github.com/starrysky123321/enterprise-support-agent-v2/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/starrysky123321/enterprise-support-agent-v2/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
+  <a href="https://github.com/starrysky123321/supportdesk/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/starrysky123321/supportdesk/ci.yml?branch=main&style=flat-square&label=CI" alt="CI" /></a>
   <img src="https://img.shields.io/badge/Java-17%20%7C%20Spring%20Boot-2563EB?style=flat-square" alt="Java" />
   <img src="https://img.shields.io/badge/Python-FastAPI%20%7C%20LangGraph-0F766E?style=flat-square" alt="Python" />
   <img src="https://img.shields.io/badge/Vue-3%20%7C%20Nginx-334155?style=flat-square" alt="Vue" />
@@ -79,9 +79,9 @@
 将主仓库与检索服务仓库放在同一父目录下：
 
 ```bash
-git clone https://github.com/starrysky123321/enterprise-support-agent-v2.git
+git clone https://github.com/starrysky123321/supportdesk.git
 git clone https://github.com/starrysky123321/enterprise-rag-service.git
-cd enterprise-support-agent-v2
+cd supportdesk
 ```
 
 生成本地 `.env` 凭据并启动（默认使用本地哈希向量与原文抽取，无需配置外部模型密钥；模型与环境变量配置见 [`.env.knowledge.example`](.env.knowledge.example)）：
