@@ -1,27 +1,44 @@
-# Troubleshooting
+# SupportDesk 故障排查
 
-## 导入 Settings 失败
+以下命令在主仓库根目录运行。首次部署请先按[快速开始](../README.md#快速开始)创建本地凭据。
 
-应用要求 `DATABASE_URL` 和四个 JWT secret。复制 `.env.example`，不要把真实 secret 提交。测试已在 `tests/conftest.py` 使用隔离值，不依赖开发者 `.env`。
+## Compose 提示缺少环境变量
 
-## PostgreSQL 连接失败
+快速开始中的脚本只在 `.env` 不存在时创建文件。如果已有其他配置，请保留原文件，检查下列变量是否存在且非空。可用 `openssl rand -hex 32` 为新环境分别生成缺少的值。已有数据库请沿用初始化时的密码。
 
-Compose 内应用使用主机名 `db`；宿主机运行 Alembic 应使用 `localhost`。确认 `.env` 的 `POSTGRES_USER/POSTGRES_PASSWORD/POSTGRES_DB` 与 `DATABASE_URL` 一致。
+- `KNOWLEDGE_DATABASE_PASSWORD` 和 `KNOWLEDGE_SEARCH_DATABASE_PASSWORD` 分别用于业务库和检索账号。
+- `KNOWLEDGE_API_TOKEN` 和 `KNOWLEDGE_INDEX_TOKEN` 分别用于管理访问和内部请求。
 
-## ARQ 任务一直 pending
+## 工作台无法打开
 
-确认 `redis-cli -u "$REDIS_URL" ping`、worker 进程和 API 使用同一 Redis URL；查看 worker 日志中的 task ID。开发机可设 `INGESTION_MODE=background`，无需 Redis worker。
+```bash
+docker compose -f knowledge-compose.yml --profile with-rag config --quiet
+docker compose -f knowledge-compose.yml --profile with-rag ps -a
+docker compose -f knowledge-compose.yml logs --tail=80 gateway api api-secondary
+curl -fsS "http://127.0.0.1:${KNOWLEDGE_PORT:-8081}/health/ready"
+```
 
-失败任务且原始 payload 仍在时调用 `POST /ingestion/tasks/{task_id}/retry`。自动重试使用固定首次 job ID 防止重复派发，人工恢复使用新 job ID；如果 payload 已丢失，接口返回 409 并要求重新上传。
+网关依赖两个 API 实例通过健康检查。若 API 启动失败，检查 PostgreSQL 和 Kafka 的状态，以及 API 日志中的连接或数据库迁移错误。若修改了端口，请以 `ps` 显示的宿主机映射为准。
 
-## Dense 有结果但 BM25 无结果
+## 工作台可用，但诊断显示降级
 
-确认 `BM25_ENABLED=true`、`BM25_DATABASE_PATH` 可写，并检查文档 task 是否到 `completed`。删除/重传会按 `doc_id:chunk_id` upsert，不应出现重复项。
+完整部署需要同级目录下的 [enterprise-rag-service](https://github.com/starrysky123321/enterprise-rag-service)。目录不同时，设置 `RAG_SERVICE_DIR` 指向检索仓库根目录。仅启动工单平台时，Compose 不会启动 `index`。
 
-## 召回其他部门文档
+```bash
+docker compose -f knowledge-compose.yml --profile with-rag up -d --build --wait
+docker compose -f knowledge-compose.yml --profile with-rag logs --tail=80 index api api-secondary
+```
 
-禁止直接调用底层 index 绕过 `PermissionService`。API 应先计算 `allowed_doc_ids`，再构造 `RetrievalFilter`。使用跨部门测试复现并检查文档 visibility、department 和 workspace membership。
+若内部请求返回 401，核对 API、Worker 与检索服务的 `KNOWLEDGE_INDEX_TOKEN` 是否一致。工作台登录使用单独的 `KNOWLEDGE_API_TOKEN`。
 
-## Reranker 故障
+## 新文档一直不可查
 
-无 key 环境可先执行 `uv sync --extra local-ml`，再设 `RERANKER_PROVIDER=local` 并将 `RERANKER_MODEL` 指向 sentence-transformers Cross-Encoder；默认安装刻意不包含 Torch/CUDA。Cohere 模式需 key。若生产希望可用性优先，设 `RERANKER_FAIL_OPEN=true`；此时返回 RRF 顺序并记录 degraded event，不无限重试。`RERANKER_TIMEOUT_S` 限制单次调用。
+```bash
+docker compose -f knowledge-compose.yml --profile with-rag logs --tail=100 worker kafka index
+```
+
+按文档版本和提交时间对照日志。先确认 Worker 已消费文档索引事件，再检查检索服务是否完成写入。文档已发布但没有引用时，检查当前工作区、产品、版本和所选文档范围。
+
+## 历史方案未出现
+
+检查来源工单是否已解决或关闭、方案是否标记为有效，以及产品和版本是否与当前工单一致。重开工单会撤销方案。符合条件的方案还需通过[相似度与修订号校验](diagnosis.md)。

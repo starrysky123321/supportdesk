@@ -1,26 +1,26 @@
-# Python-generated files
-__pycache__/
-*.py[oc]
+# Local configuration and credentials
+.env
+.env.*
+!.env.knowledge.example
+/cookies.txt
+/.vscode/
+
+# Generated files and local data
+/data/
+*.db
 build/
 dist/
+target/
+node_modules/
+*.log
+*.py[oc]
+__pycache__/
+.venv/
+.*_cache/
+*.egg-info/
 wheels/
-*.egg-info
 
-# Virtual environments
-.venv
-
-.env
-/.env.knowledge
-data/
-.pytest_cache/
-.mypy_cache/
-.ruff_cache/
-.vscode/
-/test.db
-/evaluation.db
-/cookies.txt
-
-# Local-only project notes and generated evaluation output
+# Local working notes and experiment output
 /docs/implementation-plan.md
 /docs/resume-and-interview.md
 /eval/reports/
