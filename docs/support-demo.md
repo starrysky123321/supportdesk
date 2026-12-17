@@ -1,6 +1,6 @@
 # Nebula Gateway 故障诊断演示
 
-运行以下命令复现三个现象。评测用合成资料和临时索引，在进程内调用实际 FastAPI 问答路由。
+在同级的 [Python 服务仓库](https://github.com/starrysky123321/enterprise-rag-service) 根目录运行以下命令复现三个现象。评测用合成资料和临时索引，在进程内调用实际 FastAPI 问答路由。
 
 ```bash
 uv run python eval/run_local_evaluation.py > /dev/null
@@ -28,4 +28,4 @@ PY
 2. **同样的问题切换身份**。支付部门工程师能查到 INC-1842 工单中的 45 秒上游响应时间。运营部门用户请求同一文档时，API 返回 404，引用为空。
 3. **证据不足时拒答**。询问数据库管理员密码，Agentic API 返回拒答且引用为空。也可以看 `no-rate-exception`。系统找到了同主题的限流资料，缺少用户询问的紧急豁免时长，因此拒答。[改动前后的评测](evaluation.md)
 
-[请求链路](architecture.md) · [题集原文](../eval/datasets/support-eval.jsonl)
+[请求链路](architecture.md) · [题集原文](https://github.com/starrysky123321/enterprise-rag-service/blob/main/eval/datasets/support-eval.jsonl)
