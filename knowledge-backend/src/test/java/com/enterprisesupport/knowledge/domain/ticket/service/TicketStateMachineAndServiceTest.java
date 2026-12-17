@@ -15,7 +15,7 @@ import com.enterprisesupport.knowledge.rag.port.RagGateway;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
-class TicketStateMachineAndServiceTest {
+class TicketStateMachineAndServiceTest extends TicketMapperTestSupport {
     @Test void stateMachineAndOptimisticConflict() {
         assertTrue(TicketStatus.OPEN.canTransitionTo(TicketStatus.ASSIGNED)); assertFalse(TicketStatus.OPEN.canTransitionTo(TicketStatus.RESOLVED)); assertTrue(TicketStatus.CLOSED.canTransitionTo(TicketStatus.REOPENED));
         var tickets=mock(SupportTicketMapper.class); var t=new SupportTicketEntity(); t.setId(1L); t.setStatus(TicketStatus.OPEN); when(tickets.selectById(1L)).thenReturn(t);

@@ -29,7 +29,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.PlatformTransactionManager;
 
-class ExperienceOutboxAndFallbackTest {
+class ExperienceOutboxAndFallbackTest extends TicketMapperTestSupport {
 
     private SupportTicketEntity ticket(long id, String ws, TicketStatus status, String feedback, int version, int rev) {
         var t = new SupportTicketEntity();
