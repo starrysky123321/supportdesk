@@ -1,5 +1,38 @@
 # Architecture
 
+## 系统架构
+
+```mermaid
+flowchart TD
+  UI["Vue 工作台"] --> API["Spring Boot 工单与诊断服务"]
+  API --> Cache["Caffeine + Redis"]
+  API -->|业务数据与本地消息同事务写入| DB["PostgreSQL"]
+  DB --> Relay["Outbox 投递器"]
+  Relay --> MQ["Kafka"]
+  MQ --> Worker["文档与经验索引 Worker"]
+  Worker -->|更新或撤销| RAG["FastAPI 检索与索引服务"]
+  API -->|同步检索与诊断| RAG
+  RAG --> Search["PostgreSQL 全文检索 + pgvector"]
+```
+
+## 诊断流程
+
+```mermaid
+flowchart LR
+  T["提交故障"] --> Q{"信息齐全？"}
+  Q -->|否| Ask["追问产品、版本或错误信息"]
+  Ask --> Q
+  Q -->|是| S["检索技术文档与历史工单"]
+  S --> E{"检查证据"}
+  E -->|不足且可重试| R["改写查询"]
+  R --> S
+  E -->|冲突或重试耗尽| H["人工接管"]
+  E -->|充分| A["展示建议与引用"]
+  A --> F["工程师验证与反馈"]
+  H --> F
+  F -->|确认有效| I["异步更新经验索引"]
+```
+
 ## 主系统与可插拔 RAG
 
 主系统 `knowledge-backend/` 是 Java 17 / Spring Boot 3.5 企业技术支持与知识平台，包含 JWT/RBAC、AOP 审计与幂等、工单状态机、Caffeine/Redis 多级缓存、MyBatis-Plus、Flyway、PostgreSQL 和 Outbox/Kafka。OpenAPI UI 位于 `/swagger-ui.html`。Python `src/` 和 `eval/` 提供 RAG 与评测能力。

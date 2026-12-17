@@ -27,3 +27,15 @@ mvn -f knowledge-backend/pom.xml -Dtest=DiagnosisDecisionAblationTest test
 [缓存集成测试](../knowledge-backend/src/test/java/com/enterprisesupport/knowledge/infrastructure/cache/MultiLevelCacheStaleBackfillRecheckIT.java) 使用 Caffeine、Redis 与 PostgreSQL。两组均以 50 并发访问同一个冷键，共 3 轮，仅切换 SingleFlight。数据库加载次数由 150 次降到 3 次，读取 P95 由 26.861 ms 降到 2.575 ms。同一测试类也覆盖跨实例缓存失效后的旧值回填。
 
 这些数据来自历史测试。仓库提供实现与测试入口，未附完整的压测环境和 Kafka 重放数据。
+
+## 其他独立测试
+
+| 维度 | 场景 | 结果 |
+| --- | --- | --- |
+| **Java 阶梯压测** | 双副本 50→200 并发 | **90,000+ 请求 0.0% 错误率**；50 并发幂等建单与抢单 **1 胜 49 拒、0 脏写**；热点读 **1,059 req/s**，混合读写 **901 req/s** |
+| **缓存与检索延迟** | 开启目录版本号缓存对比 | 搜索 P95 **37.19 ms → 19.18 ms** |
+| **混合检索 & 拒答** | 281 题检索 + 357 题拒答 + 48 题验证集 | Hybrid Recall@5 **89.0%**（+9.25 pp）；正确拒答 **20.3% → 100%**，验证集误拒 **0%** |
+| **高可用演练** | Patroni PG · 3 节点 Kafka · Redis Sentinel | PG 切主 **30.3s** 恢复、Kafka 停 1 Broker **13.5s**、Redis 切主搜索全程成功 |
+| **经验向量与决策流** | 125 工单池 + 14 合成多轮消融 | `>100` 历史经验 Hit@3 **100% (10/10 vs 原窗口 5/10)**；全启用可答解决率 **100% (8/8 vs 基线 3/8)** |
+| **端到端生成 (`qwen3:1.7b`)** | IBM TechQA 120 分层抽样（80 可答 / 40 无解） | +Decision Gate/Retry 使误放过 `72.5% / 75.0% → 57.5%`，通过回答 Token F1 `0.157 → 0.179` |
+| **跨实例缓存与 UI 验收** | Redis Epoch CAS + 真实 Chromium 全栈链路 | SingleFlight 击穿 **150→3** 次加载（P95 `26.9→2.58ms`）；Playwright 9/9 核心交互通过 |
