@@ -1,61 +1,72 @@
-# 企业技术支持与智能故障诊断系统
+# SupportDesk — 企业技术支持与智能故障诊断系统
 
-这个项目想解决一个很具体的问题。上周有人处理过同样的故障，这周换了个工程师接单，怎么让他尽快找到上次的处理办法，又能判断这次能不能用？
+[![CI](https://github.com/starrysky123321/enterprise-support-agent-v2/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/starrysky123321/enterprise-support-agent-v2/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-下面是一个模拟工单。Nebula Gateway 3.2 报了 `E_CONN_TIMEOUT`。工作台把文档里的超时配置和上次处理这类故障的记录放在一起。工程师可以点开来源，核对版本、根因和操作步骤，再反馈这次有没有用。
+SupportDesk 是一个可自托管的技术支持系统。工程师可以在工单里查阅产品文档、检索同版本的历史故障，并把验证过的处理方案留给下一次排障。
 
-![工单详情中分别显示文档依据和历史处理记录](docs/images/ticket-desk.png)
+[本地部署](#本地部署) · [工单界面](docs/images/ticket-desk.png) · [系统架构](docs/architecture.md) · [RAG 服务](https://github.com/starrysky123321/enterprise-rag-service)
 
-## 一张工单怎么处理
+![故障诊断页面，两个答案分别引用版本说明和操作手册，标明来源、版本和页码](docs/images/diagnosis.png)
 
-1. 用户提交故障。缺少产品、版本或报错信息时，系统先追问。仍然查不到依据，或几条证据互相冲突时，交给工程师处理。
-2. 工程师领取工单，核对文档和历史记录。历史方案只在同一工作区、同一产品和版本内检索，和文档引用分开展示。
-3. 处理完毕后，工程师确认有效的方案会进入经验库。如果工单重新打开，旧方案需要撤销。即使更新消息晚到了，也不能让失效的方案重新出现在搜索结果里。
+## 工单与知识库
 
-工单、权限和诊断决策在 [Spring Boot 后端](knowledge-backend/src/main/java/com/enterprisesupport/knowledge/domain/ticket)。[Vue 工作台](knowledge-frontend/src/components/TicketDesk.vue)负责展示结果。[Python 服务](https://github.com/starrysky123321/enterprise-rag-service)负责检索和问答。两个服务可以分开启动。
+工单详情页把两类信息分开显示。
 
-## 快速启动
+- **文档引用**来自当前工作区已发布的 PDF 和纯文本文档。每条引用都能展开查看原文和版本。
+- **历史方案**来自同一工作区、同一产品版本的已解决工单。只有工程师确认过的根因和处理步骤才会被推荐。重开工单会撤销旧方案。
 
-在全新的本地环境中使用 Docker、Docker Compose v2、OpenSSL 和 curl。首次启动时生成凭据，后续启动沿用同一组值。
+产品或版本不明确时，系统会追问。补充信息后仍找不到依据，或文档之间存在冲突时，系统会提示人工接手。[查看诊断流程](docs/diagnosis.md)
+
+## 本地部署
+
+需要 Docker、Docker Compose v2 和 OpenSSL。以下命令启动工作台、工单服务及检索服务。两个仓库放在同一目录下。
 
 ```bash
 git clone https://github.com/starrysky123321/enterprise-support-agent-v2.git
+git clone https://github.com/starrysky123321/enterprise-rag-service.git
 cd enterprise-support-agent-v2
-
-export KNOWLEDGE_DATABASE_PASSWORD="$(openssl rand -hex 24)"
-export KNOWLEDGE_API_TOKEN="$(openssl rand -hex 32)"
-export KNOWLEDGE_INDEX_TOKEN="$(openssl rand -hex 32)"
-export KNOWLEDGE_SEARCH_DATABASE_PASSWORD="$(openssl rand -hex 32)"
-
-# 启动主平台及工作台
-docker compose -f knowledge-compose.yml up -d --build --wait
-curl -fsS http://127.0.0.1:8081/health/ready
 ```
 
-如需联调检索服务，留在同一终端和主仓库根目录，执行以下命令。默认使用本地哈希向量，关闭精排。离线评测另行配置模型。详见 [.env.knowledge.example](.env.knowledge.example)，自定义配置可通过 `KNOWLEDGE_PYTHON_ENV_FILE` 指向本地文件。
+首次启动时生成本地凭据。后续启动沿用同一份 `.env`。
 
 ```bash
-git clone https://github.com/starrysky123321/enterprise-rag-service.git ../enterprise-rag-service
+if [ ! -e .env ]; then
+  (umask 077
+   for key in DATABASE_PASSWORD SEARCH_DATABASE_PASSWORD API_TOKEN INDEX_TOKEN; do
+     printf 'KNOWLEDGE_%s=%s\n' "$key" "$(openssl rand -hex 32)"
+   done > .env)
+fi
+
 docker compose -f knowledge-compose.yml --profile with-rag up -d --build --wait
 ```
 
-- **Web 工作台**：`http://127.0.0.1:8081/`
-- **Java v2 OpenAPI**：`http://127.0.0.1:8081/swagger-ui.html`
+打开 [SupportDesk](http://127.0.0.1:8081/)，选择「访问密钥」，输入 `.env` 中的 `KNOWLEDGE_API_TOKEN`。管理员可以创建工作区并为已注册账号分配权限。
 
-## 两个容易出错的地方
+默认使用本地哈希向量和原文抽取，无需模型密钥。配置见 [.env.knowledge.example](.env.knowledge.example)。只运行工单平台时，可以省略第二个仓库和 `--profile with-rag`。
 
-**工单已经撤销，为什么还搜得到？** 业务库和向量索引之间有延迟。工单更新和待发送的消息在同一个事务里写入。Kafka 消费者处理更新时会核对当前状态，索引端还会检查版本。用 2,000 张工单重放 1 万条含重复和乱序的消息后，逐条对账没有发现撤销后仍能查到的方案。
+### 试一次文档问答
 
-**缓存刚好过期，50 个人同时查询怎么办？** 同一个实例里，SingleFlight 让相同查询共用一次数据库读取。连续做了 3 轮冷缓存测试，每轮 50 个并发请求，数据库一共读了 3 次，关闭合并时读了 150 次。
+1. 在「文档与版本」中新建文档，选择「纯文本」，粘贴 [Nebula Gateway 3.2 版本说明](docs/examples/nebula-3.2-release-notes.md) 的内容。
+2. 等待文档显示「已发布可查」，进入「故障诊断」，选择「证据问答」。
+3. 输入 `What is the default upstream connection pool idle timeout in version 3.2?`
 
-[压测方法和结果](docs/benchmarks.md) · [诊断策略](docs/diagnosis.md) · [检索与回答质量](https://github.com/starrysky123321/enterprise-rag-service/tree/main/eval/techqa)
+核对引用中的原文。3.2 版本把默认值从 **120 秒**改为 **30 秒**。这两个数字出现在同一句话里，查看引用可以区分旧值和新值。
 
-## 开发与测试
+## 开发
 
-使用 JDK 17 和 Maven 运行单元测试。
+[Spring Boot](knowledge-backend/) 管理工单、工作区权限和文档版本。[Vue 3 工作台](knowledge-frontend/) 通过 Nginx 访问后端。文档发布和工单方案变更通过 Kafka 异步同步到 [Python 检索服务](https://github.com/starrysky123321/enterprise-rag-service)。
 
 ```bash
+# JDK 17、Maven
 mvn -f knowledge-backend/pom.xml test
+
+# 检查本地服务
+curl -fsS http://127.0.0.1:8081/health/ready
 ```
 
-[系统架构](docs/architecture.md) · [诊断演示](docs/support-demo.md) · [常见问题](docs/troubleshooting.md) · [安全说明](SECURITY.md) · [许可证](LICENSE) · [上游项目与第三方声明](NOTICE)
+[API 文档](http://127.0.0.1:8081/swagger-ui.html) · [诊断策略](docs/diagnosis.md) · [压测记录](docs/benchmarks.md) · [TechQA 评测](https://github.com/starrysky123321/enterprise-rag-service/tree/main/eval/techqa) · [故障排查](docs/troubleshooting.md)
+
+## License
+
+[MIT](LICENSE) · [上游项目与第三方声明](NOTICE)
